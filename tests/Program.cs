@@ -116,7 +116,27 @@ Check(SaleRules.NativeSaleIndex(new[] { menuRows[3] with { Text = "委托雇员�
 Check(SaleRules.NativeSaleIndex(Array.Empty<SaleMenuRow>(), retainerLabels) == -1, "empty menu rejected");
 Check(SaleRules.NativeSaleIndex(new[] { default(SaleMenuRow) }, retainerLabels) == -1, "nontext row rejected");
 Check(SaleRules.NativeSaleIndex(new[] { new SaleMenuRow("Have Retainer Sell Items", true, true, false) }, new[] { "Have Retainer Sell Items" }) == 0, "localized game label supported");
-Console.WriteLine($"Passed {checks} total checks including native sale-menu regression cases.");
+
+var menuHandoff = new SaleMenuHandoff();
+var missingSaleRow = SaleRules.NativeSaleIndex(menuRows.Take(3).ToArray(), retainerLabels);
+var disabledSaleRow = SaleRules.NativeSaleIndex([menuRows[3] with { Enabled = false }], retainerLabels);
+var readySaleRow = SaleRules.NativeSaleIndex(menuRows, retainerLabels);
+var reorderedSaleRow = SaleRules.NativeSaleIndex(menuRows.Reverse().ToArray(), retainerLabels);
+menuHandoff.Reset(100);
+Check(!menuHandoff.Ready(100, missingSaleRow) && !menuHandoff.Ready(100, readySaleRow),
+    "opening-frame menu callbacks cannot confirm a sale, even if the sale row appears immediately");
+Check(!menuHandoff.Ready(101, disabledSaleRow), "an initially disabled native sale row cannot be selected");
+Check(!menuHandoff.Ready(102, readySaleRow) && !menuHandoff.Ready(102, readySaleRow),
+    "the first enabled observation and repeated observations in that frame only wait");
+Check(menuHandoff.Ready(103, readySaleRow), "the same enabled sale row is ready on a later framework frame");
+
+menuHandoff.Reset(110);
+Check(!menuHandoff.Ready(111, readySaleRow) && !menuHandoff.Ready(112, reorderedSaleRow),
+    "a changed native sale row index needs a new stable observation");
+Check(!menuHandoff.Ready(113, missingSaleRow) && !menuHandoff.Ready(114, reorderedSaleRow),
+    "a disappearing native sale row discards the previous observation");
+Check(menuHandoff.Ready(115, reorderedSaleRow), "the reordered row is ready after remaining valid across frames");
+Console.WriteLine($"Passed {checks} total checks including cross-frame native sale-menu readiness.");
 
 var fastPump = new BatchPump();
 var fastProgress = 0;

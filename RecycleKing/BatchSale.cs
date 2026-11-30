@@ -24,6 +24,9 @@ internal sealed unsafe class BatchSale : IDisposable
     private int progress;
     private long frameworkFrame;
     private readonly SaleHandoff handoff = new();
+    private readonly SaleMenuHandoff menuHandoff = new();
+    private (nint Address, uint Id)? saleMenu;
+    private string menuWaitReason = "";
     private string lastNativeState = "";
     private readonly Plugin plugin;
     private readonly OperationTrace trace = new("废品回收");
@@ -172,20 +175,59 @@ internal sealed unsafe class BatchSale : IDisposable
             progress++;
             deadline = now + 5000;
             bagAddonId = bag->Id;
+            saleMenu = null;
+            menuWaitReason = "物品右键菜单尚未打开";
+            menuHandoff.Reset(frameworkFrame);
             agent->OpenForItemSlot((InventoryType)((int)InventoryType.Inventory1 + current.Page), current.Slot, 0, bag->Id);
             Status = $"正在回收：{current.Name} × {current.Quantity}";
             return;
         }
-        if (now >= deadline) { Stop("未能确认本次出售结果，已停止，不会重试该物品。"); return; }
+        if (now >= deadline)
+        {
+            Stop(phase == 1
+                ? $"等待原生出售菜单超时（{menuWaitReason}），未提交该物品。"
+                : "未能确认本次出售结果，已停止，不会重试该物品。");
+            return;
+        }
         if (phase == 1)
         {
             if (HasDialog()) { Stop("出现非本次出售的确认窗口，已停止。"); return; }
             var menu = (AddonContextMenu*)Addon("ContextMenu");
-            if (menu == null) return;
+            if (menu == null)
+            {
+                var currentMenu = Plugin.GameGui.GetAddonByName("ContextMenu");
+                if (saleMenu != null && (currentMenu.IsNull || !currentMenu.IsVisible))
+                {
+                    Stop("本次物品菜单已关闭，未提交出售。");
+                    return;
+                }
+                menuHandoff.Ready(frameworkFrame, -1);
+                menuWaitReason = "物品右键菜单尚未就绪";
+                return;
+            }
             if (!Unchanged(inventory)) { Stop("待出售物品已变化，已停止。"); return; }
+            var identity = ((nint)menu, (uint)((AtkUnitBase*)menu)->Id);
+            if (saleMenu is { } previous && previous != identity)
+            {
+                Stop("本次物品菜单出现了另一个窗口，未提交出售。");
+                return;
+            }
+            saleMenu = identity;
             if (!TrySellIndex(menu, out var match, out var reason, out var pending))
             {
                 if (!pending) Stop($"无法核对原生出售菜单（{reason}），已停止。");
+                else
+                {
+                    menuHandoff.Ready(frameworkFrame, -1);
+                    if (menuWaitReason != reason)
+                        trace.Info("等待原生出售项", $"item={current.Id} frame={frameworkFrame} reason={reason}");
+                    menuWaitReason = reason;
+                }
+                return;
+            }
+            if (!menuHandoff.Ready(frameworkFrame, match))
+            {
+                menuWaitReason = "出售项尚未跨帧核对";
                 return;
             }
             phase = 2;
@@ -256,9 +298,9 @@ internal sealed unsafe class BatchSale : IDisposable
             || agent->TargetInventoryId != (InventoryType)((int)InventoryType.Inventory1 + current.Page)
             || agent->TargetInventorySlotId != current.Slot) return false;
         reason = "菜单内容不完整";
-        if (menu->AtkValuesCount < 8) return false;
+        if (menu->AtkValues == null || menu->AtkValuesCount < 8) { pending = true; return false; }
         var count = (int)menu->AtkValues[0].UInt;
-        if (count is < 1 or > 32 || count + 8 > menu->AtkValuesCount) return false;
+        if (count is < 1 or > 32 || count + 8 > menu->AtkValuesCount) { pending = true; return false; }
 
         // Inventory built-in entries do not require ContextCallbackInfos. That registry
         // is not indexed by visible menu rows, which may also include Dalamud entries.
@@ -291,7 +333,15 @@ internal sealed unsafe class BatchSale : IDisposable
         }
         match = SaleRules.NativeSaleIndex(rows, labels);
         reason = "未找到唯一可用的原生出售项";
-        if (match < 0) return false;
+        if (match < 0)
+        {
+            var labelMatches = rows.Count(row => labels.Contains(row.Text, StringComparer.Ordinal));
+            var available = rows.Count(row => labels.Contains(row.Text, StringComparer.Ordinal) &&
+                row.Plain && row.Enabled && !row.Submenu);
+            reason += $"，同名 {labelMatches} 项，可用 {available} 项";
+            pending = true;
+            return false;
+        }
         return true;
     }
 

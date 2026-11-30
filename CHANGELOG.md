@@ -2,6 +2,10 @@
 
 [中文更新记录](CHANGELOG.zh-CN.md)
 
+## 0.1.7.1 — 2026-11-30
+
+- Batch selling waits for the inventory menu to settle before checking the native sell action.
+
 ## 0.1.7.0 — 2026-11-21
 
 - Show a sortable average unit price using the five cheapest listings and all sales returned by the query.

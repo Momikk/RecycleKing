@@ -18,3 +18,27 @@ internal sealed class SaleHandoff
         return frame > idleFrame.Value;
     }
 }
+
+internal sealed class SaleMenuHandoff
+{
+    private readonly SaleHandoff stable = new();
+    private long requestedAtFrame;
+    private int observedRow = -1;
+
+    internal void Reset(long requestedAtFrame)
+    {
+        this.requestedAtFrame = requestedAtFrame;
+        observedRow = -1;
+        stable.Reset();
+    }
+
+    internal bool Ready(long frame, int row)
+    {
+        if (row != observedRow)
+        {
+            stable.Reset();
+            observedRow = row;
+        }
+        return stable.Ready(frame, frame > requestedAtFrame && row >= 0);
+    }
+}
