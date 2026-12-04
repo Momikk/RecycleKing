@@ -51,14 +51,19 @@ public static class KamiToolKitLibrary
     public static async Task InitializeAsync
     (
         IDalamudPluginInterface pluginInterface,
-        string?                 defaultWindowSubtitle = null
+        string?                 defaultWindowSubtitle = null,
+        CancellationToken       cancellationToken = default,
+        object?                 registrationLock = null
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         DefaultWindowSubtitle = defaultWindowSubtitle;
         PluginInterface       = pluginInterface;
 
-        // Inject non-Experimental Properties
-        PluginInterface.Create<Services>();
+        // Service resolution can need the framework thread. Await it before any native scheduling.
+        if (await PluginInterface.CreateAsync<Services>().ConfigureAwait(false) is null)
+            throw new InvalidOperationException("Unable to initialize KamiToolKit services.");
+        cancellationToken.ThrowIfCancellationRequested();
         IGameInteropProvider.Get().InitializeFromAttributes(Experimental);
 
         AtkUnitManagerFunctions.Initialize();
@@ -69,13 +74,23 @@ public static class KamiToolKitLibrary
         // Force enable Verbose so that users are able to get advanced logging information on request.
         IPluginLog.Get().MinimumLogLevel = LogEventLevel.Verbose;
 
-        IPluginLog.Get().Info($"KamiToolKit initialized for {PluginInterface.InternalName} Default SubTitle: '{defaultWindowSubtitle}'");
+        IPluginLog.Get().Info($"KamiToolKit services ready for {PluginInterface.InternalName}.");
 
-        AddonConfigFile = await LoadAddonConfigFileAsync();
+        AddonConfigFile = await LoadAddonConfigFileAsync().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        await IFramework.Get().Run(NativeAddon.InitializeCloseCallback);
+        await IFramework.Get().RunOnTick(() =>
+        {
+            if (registrationLock == null) RegisterCallbacks();
+            else lock (registrationLock) RegisterCallbacks();
+        }, cancellationToken: cancellationToken).ConfigureAwait(false);
 
-        RegisterDebugHelpers();
+        void RegisterCallbacks()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            NativeAddon.InitializeCloseCallback();
+            RegisterDebugHelpers();
+        }
     }
 
     /// <summary>
@@ -101,8 +116,8 @@ public static class KamiToolKitLibrary
     /// </summary>
     private static async Task<AddonConfigFile> LoadAddonConfigFileAsync()
     {
-        var configFile = await AddonConfigFile.LoadAsync();
-        await configFile.TryMigrateOldConfigs();
+        var configFile = await AddonConfigFile.LoadAsync().ConfigureAwait(false);
+        await configFile.TryMigrateOldConfigs().ConfigureAwait(false);
 
         return configFile;
     }
@@ -146,6 +161,7 @@ public static class KamiToolKitLibrary
     /// </summary>
     public static void Dispose()
     {
+        if (AllocatedNodes is null) return;
         if (!ThreadSafety.IsMainThread)
         {
             IPluginLog.Get().Error("Error, KamiToolKit tried to dispose while not on the main thread. Use DisposeAsync instead.");
@@ -171,6 +187,7 @@ public static class KamiToolKitLibrary
         NodeBase.DisposeNodes();
 
         PluginInterface.RelinquishData(NodeDataShareKey);
+        AllocatedNodes = null;
     }
 
     /// <summary>
@@ -178,6 +195,8 @@ public static class KamiToolKitLibrary
     /// </summary>
     public static async Task DisposeAsync()
     {
+        // Cancellation during service resolution can leave the library without a data lease.
+        if (AllocatedNodes is null) return;
         if (debugMode)
         {
             PluginInterface.UiBuilder.Draw -= debugWindowSystem!.Draw;
@@ -207,6 +226,7 @@ public static class KamiToolKitLibrary
         {
             NodeBase.RestoreAllNodeVirtualTables();
             PluginInterface.RelinquishData(NodeDataShareKey);
+            AllocatedNodes = null;
         }
     }
 }
