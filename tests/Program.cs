@@ -996,6 +996,100 @@ Check(samePriceDifferentOffers.MatchesComplete(new[] { offerA, anotherActualOffe
     "different actual listing IDs remain separate equal-price samples even when every other field matches");
 Console.WriteLine($"Passed {checks} total checks including complete native offering pages and strict request identities.");
 
+async Task UntilStartupObservation(Func<bool> condition)
+{
+    var limit = System.Diagnostics.Stopwatch.StartNew();
+    while (!condition())
+    {
+        if (limit.Elapsed > TimeSpan.FromSeconds(2)) throw new TimeoutException("Startup-wait test did not reach its expected observation.");
+        await Task.Delay(1);
+    }
+}
+var readyStartupClock = new StartupTestClock();
+var readyStartupProbes = 0;
+var readyStartup = NativeStartupWait.WaitAsync(() => { readyStartupProbes++; return true; }, CancellationToken.None, readyStartupClock);
+Check(await readyStartup.WaitAsync(TimeSpan.FromSeconds(2)) == NativeStartupRelease.DailyRoutinesReady
+    && readyStartupProbes == 1 && readyStartupClock.CreatedTimers == 0,
+    "Daily Routines ready on its first probe releases startup immediately without allocating a polling timer");
+using var cancelledBeforeStartup = new CancellationTokenSource();
+cancelledBeforeStartup.Cancel();
+var preCancelledClock = new StartupTestClock();
+var preCancelledProbes = 0;
+var preCancelledCaught = false;
+try
+{
+    await NativeStartupWait.WaitAsync(() => { preCancelledProbes++; return true; }, cancelledBeforeStartup.Token, preCancelledClock)
+        .WaitAsync(TimeSpan.FromSeconds(2));
+}
+catch (OperationCanceledException error) { preCancelledCaught = error.CancellationToken == cancelledBeforeStartup.Token; }
+Check(preCancelledCaught && preCancelledProbes == 0 && preCancelledClock.CreatedTimers == 0,
+    "an already cancelled startup does not probe readiness or start a timer even when Daily Routines would be ready");
+var delayedStartupClock = new StartupTestClock();
+var delayedStartupReady = false;
+var delayedStartupProbes = 0;
+// Return the Task inside a tuple so Task.Run does not await or unwrap the actual startup wait.
+var returnedStartup = await Task.Run(() => (Wait: NativeStartupWait.WaitAsync(
+    () => { Interlocked.Increment(ref delayedStartupProbes); return delayedStartupReady; },
+    CancellationToken.None, delayedStartupClock), Returned: true)).WaitAsync(TimeSpan.FromSeconds(2));
+Check(returnedStartup.Returned && !returnedStartup.Wait.IsCompleted && delayedStartupProbes == 1
+    && delayedStartupClock.CreatedTimers == 1 && delayedStartupClock.LastDueTime == TimeSpan.FromMilliseconds(250),
+    "a not-yet-ready startup returns an incomplete task instead of synchronously blocking its caller");
+delayedStartupReady = true;
+delayedStartupClock.Advance(TimeSpan.FromMilliseconds(249));
+Check(!returnedStartup.Wait.IsCompleted && delayedStartupProbes == 1,
+    "readiness is not repeatedly probed before the 250ms polling interval elapses");
+delayedStartupClock.Advance(TimeSpan.FromMilliseconds(1));
+Check(await returnedStartup.Wait.WaitAsync(TimeSpan.FromSeconds(2)) == NativeStartupRelease.DailyRoutinesReady
+    && delayedStartupProbes == 2 && delayedStartupClock.ActiveTimers == 0,
+    "Daily Routines becoming ready on the next poll releases startup and leaves no active timer");
+var absentStartupClock = new StartupTestClock();
+var absentStartup = NativeStartupWait.WaitAsync(() => false, CancellationToken.None, absentStartupClock);
+absentStartupClock.Advance(TimeSpan.FromMilliseconds(59_900));
+await UntilStartupObservation(() => absentStartupClock.CreatedTimers >= 2 || absentStartup.IsCompleted);
+Check(!absentStartup.IsCompleted && absentStartupClock.LastDueTime == TimeSpan.FromMilliseconds(100),
+    "an absent or disabled Daily Routines waits only the remaining deadline time when less than one polling interval remains");
+absentStartupClock.Advance(TimeSpan.FromMilliseconds(99));
+Check(!absentStartup.IsCompleted, "startup is still held at 59.999 seconds of monotonic elapsed time");
+absentStartupClock.Advance(TimeSpan.FromMilliseconds(1));
+Check(await absentStartup.WaitAsync(TimeSpan.FromSeconds(2)) == NativeStartupRelease.TimedOut
+    && absentStartupClock.ActiveTimers == 0,
+    "an absent or disabled Daily Routines releases startup at sixty seconds without real-time waiting");
+var deadlineReadyClock = new StartupTestClock();
+var deadlineReady = false;
+var deadlineReadyStartup = NativeStartupWait.WaitAsync(() => deadlineReady, CancellationToken.None, deadlineReadyClock);
+deadlineReady = true;
+deadlineReadyClock.Advance(TimeSpan.FromSeconds(60));
+Check(await deadlineReadyStartup.WaitAsync(TimeSpan.FromSeconds(2)) == NativeStartupRelease.DailyRoutinesReady,
+    "readiness observed at the deadline takes priority over timeout");
+using var cancelWaitingStartup = new CancellationTokenSource();
+var cancelledStartupClock = new StartupTestClock();
+var cancelledStartupProbes = 0;
+var cancelledStartupReady = false;
+var cancelledStartup = NativeStartupWait.WaitAsync(() => { cancelledStartupProbes++; return cancelledStartupReady; },
+    cancelWaitingStartup.Token, cancelledStartupClock);
+cancelledStartupReady = true;
+cancelWaitingStartup.Cancel();
+var cancelledStartupCaught = false;
+try { await cancelledStartup.WaitAsync(TimeSpan.FromSeconds(2)); }
+catch (OperationCanceledException error) { cancelledStartupCaught = error.CancellationToken == cancelWaitingStartup.Token; }
+var probesAfterStartupCancellation = cancelledStartupProbes;
+cancelledStartupClock.Advance(TimeSpan.FromMinutes(2));
+Check(cancelledStartupCaught && cancelledStartup.IsCanceled && cancelledStartupClock.ActiveTimers == 0,
+    "cancelling a waiting startup cancels its delay instead of continuing after readiness or timeout");
+Check(cancelledStartupProbes == probesAfterStartupCancellation && cancelledStartupProbes == 1,
+    "cancellation prevents later readiness probes even if virtual time advances beyond the deadline");
+var wallClockStartup = new StartupTestClock();
+var wallClockWait = NativeStartupWait.WaitAsync(() => false, CancellationToken.None, wallClockStartup);
+wallClockStartup.ShiftWallClock(TimeSpan.FromDays(365));
+wallClockStartup.Advance(TimeSpan.FromMilliseconds(250));
+await UntilStartupObservation(() => wallClockStartup.CreatedTimers >= 2 || wallClockWait.IsCompleted);
+Check(!wallClockWait.IsCompleted, "a forward wall-clock correction cannot prematurely release a monotonic startup wait");
+wallClockStartup.ShiftWallClock(TimeSpan.FromDays(-730));
+wallClockStartup.Advance(TimeSpan.FromMilliseconds(59_750));
+Check(await wallClockWait.WaitAsync(TimeSpan.FromSeconds(2)) == NativeStartupRelease.TimedOut,
+    "a backward wall-clock correction cannot extend the sixty-second monotonic deadline");
+Console.WriteLine($"Passed {checks} total checks including cancellable cold-start native UI waiting.");
+
 sealed class FakeOverlay
 {
     public bool IsOpen { get; set; }
@@ -1004,3 +1098,71 @@ sealed class FakeOverlay
 }
 
 sealed record SortStatisticsRow(uint Id, string Name, SaleStatistics? Statistics);
+
+sealed class StartupTestClock : TimeProvider
+{
+    private readonly object gate = new();
+    private readonly List<StartupTestTimer> timers = [];
+    private long timestamp = TimeSpan.TicksPerDay * 7;
+    private DateTimeOffset wallClock = DateTimeOffset.Parse("2026-12-04T00:00:00Z");
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    public override long GetTimestamp() { lock (gate) return timestamp; }
+    public override DateTimeOffset GetUtcNow() { lock (gate) return wallClock; }
+    internal int CreatedTimers { get { lock (gate) return timers.Count; } }
+    internal int ActiveTimers { get { lock (gate) return timers.Count(timer => timer.IsActive); } }
+    internal TimeSpan LastDueTime { get; private set; }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        lock (gate)
+        {
+            var timer = new StartupTestTimer(this, callback, state);
+            timer.Change(dueTime, period);
+            LastDueTime = dueTime;
+            timers.Add(timer);
+            return timer;
+        }
+    }
+
+    internal void Advance(TimeSpan elapsed)
+    {
+        List<Action> callbacks = [];
+        lock (gate)
+        {
+            timestamp += elapsed.Ticks;
+            foreach (var timer in timers)
+                if (timer.TakeDueCallback(timestamp) is { } callback) callbacks.Add(callback);
+        }
+        foreach (var callback in callbacks) callback();
+    }
+
+    internal void ShiftWallClock(TimeSpan elapsed) { lock (gate) wallClock += elapsed; }
+
+    private sealed class StartupTestTimer(StartupTestClock clock, TimerCallback callback, object? state) : ITimer
+    {
+        private long dueAt = long.MaxValue;
+        private bool disposed;
+        internal bool IsActive => !disposed && dueAt != long.MaxValue;
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            lock (clock.gate)
+            {
+                if (disposed) return false;
+                if (period != Timeout.InfiniteTimeSpan) throw new NotSupportedException("Startup tests use one-shot delay timers only.");
+                dueAt = dueTime == Timeout.InfiniteTimeSpan ? long.MaxValue : clock.timestamp + dueTime.Ticks;
+                return true;
+            }
+        }
+
+        internal Action? TakeDueCallback(long currentTimestamp)
+        {
+            if (!IsActive || dueAt > currentTimestamp) return null;
+            dueAt = long.MaxValue;
+            return () => callback(state);
+        }
+
+        public void Dispose() { lock (clock.gate) { disposed = true; dueAt = long.MaxValue; } }
+        public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+    }
+}

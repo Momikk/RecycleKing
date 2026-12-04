@@ -6,7 +6,7 @@
 
 面向《最终幻想 XIV》物品栏的 Dalamud 插件，整理回收清单，在出售界面批量出售背包废品。
 
-**当前版本为早期测试版（0.1.7.1）**。
+**当前版本为早期测试版（0.1.7.2）**。
 
 [中文更新记录](CHANGELOG.zh-CN.md) · [English Changelog](CHANGELOG.md)
 
@@ -47,6 +47,8 @@
 3. 输入 `/xlplugins`，搜索 **回收之王** 或 **RecycleKing**，安装并启用。
 
 ## 适配与使用条件
+
+游戏冷启动时，回收之王会先加载配置，并在 Daily Routines 就绪后初始化原生界面和 IPC。最多等待 60 秒，超时后独立初始化。手动启用时直接初始化。
 
 需要已启用 Dalamud 的游戏环境。当前版本针对 **Dalamud API 15** 构建，使用国服 XIVLauncherCN 的开发程序集。
 

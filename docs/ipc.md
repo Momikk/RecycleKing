@@ -2,6 +2,8 @@
 
 回收之王 0.1.4.0 起提供以下 Dalamud IPC。使用 `IDalamudPluginInterface.GetIpcSubscriber<参数类型, 返回类型>` 注册调用方，无参数时只写返回类型。所有名称加 `RecycleKing.` 前缀。
 
+0.1.7.2 起，冷启动时 IPC 在原生初始化完成后可用。如果调用方在加载期间收到 `IpcNotReadyError`，可稍后再试。与 Daily Routines 的启动协调最多等待 60 秒。
+
 | 名称 | 参数 | 返回 | 行为 |
 | --- | --- | --- | --- |
 | `GetApiVersion` | 无 | `int` | 当前接口版本为 `1`。 |

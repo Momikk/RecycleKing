@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.7.1</Version>
+    <Version>0.1.7.2</Version>
     <Author>Momikk</Author>
     <Name>回收之王 RecycleKing</Name>
     <RepoUrl>https://github.com/Momikk/RecycleKing</RepoUrl>
@@ -12,7 +12,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <CanUnloadAsync>true</CanUnloadAsync>
-    <Changelog>版本 0.1.7.1&#10;·批量出售会等物品右键菜单就绪，再核对原生出售选项，避免菜单刚打开时提前停止。&#10;English&#10;·Batch selling waits for the inventory menu to settle before checking the native sell action.</Changelog>
+    <Changelog>版本 0.1.7.2&#10;·冷启动时等 Daily Routines 加载后再启用原生功能，最多等 60 秒。手动启用时直接初始化。&#10;English&#10;·On cold start, wait up to 60 seconds for Daily Routines before enabling native features. Manual enable initializes immediately.</Changelog>
     <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>

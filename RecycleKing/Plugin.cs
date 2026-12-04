@@ -39,6 +39,12 @@ public sealed class Plugin : IAsyncDalamudPlugin
     private RecycleBagOverlay? bagOverlay;
     private uint[] itemSnapshot = [];
     internal const string HighlightIpcName = "RecycleKing.GetHighlightedItemIds";
+    private readonly object nativeLifecycle = new();
+    private readonly List<string> registeredCommands = [];
+    private CancellationTokenSource? startupCancellation;
+    private Task? nativeStartup;
+    private bool toolkitStarted;
+    private bool highlightIpcRegistered;
     private volatile bool disposing;
     private RecycleKingIpc? ipc;
     internal bool IsDisposing => disposing;
@@ -55,35 +61,101 @@ public sealed class Plugin : IAsyncDalamudPlugin
         itemSnapshot = Config.ItemIds.ToArray();
     }
 
-    public async Task LoadAsync(CancellationToken cancellationToken)
+    public Task LoadAsync(CancellationToken cancellationToken)
     {
-        await KamiToolKitLibrary.InitializeAsync(PluginInterface);
-        cancellationToken.ThrowIfCancellationRequested();
-        await Framework.Run(() =>
+        lock (nativeLifecycle)
         {
-            window = new NativeListWindow(this)
+            cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(disposing, this);
+            var coldBoot = (PluginInterface.Reason & PluginLoadReason.Boot) != 0;
+            if (nativeStartup is null)
             {
-                InternalName = "RecycleKingList", Title = "回收之王", Size = new(696, 530),
-            };
-            Sales = new BatchSale(this);
-            Desynthesis = new BatchDesynthesis(this);
-            Armoury = new ArmouryCleanup(this);
-            MarketRefresh = new MarketRefresh(this);
-            inventoryButton = new InventoryButton(this);
-            deliveryLevels = new ExpertDeliveryLevels(this);
-            overlayHider = new AutoRetainerOverlayHider(this);
-            bagOverlay = new RecycleBagOverlay(this);
-            PluginInterface.UiBuilder.Draw += DrawOverlays;
-            PluginInterface.GetIpcProvider<uint[]>(HighlightIpcName).RegisterFunc(() => HighlightedItemIds().ToArray());
-            ipc = new RecycleKingIpc(this);
-            ipc.Register();
-            foreach (var command in CommandNames)
-                Commands.AddHandler(command, new CommandInfo((_, _) => OpenList()) { HelpMessage = "打开回收之王物品清单。" });
-            ContextMenu.OnMenuOpened += OnMenuOpened;
-            PluginInterface.UiBuilder.OpenMainUi += OpenList;
-            PluginInterface.UiBuilder.OpenConfigUi += OpenList;
-            Log.Information("RecycleKing {Version} 已加载；操作日志可在 /xllog 按 RecycleKing 筛选。", PluginInterface.Manifest.AssemblyVersion);
-        });
+                startupCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                var token = startupCancellation.Token;
+                Log.Information("RecycleKing {Version} 基础加载完成，加载原因：{Reason}。",
+                    PluginInterface.Manifest.AssemblyVersion, PluginInterface.Reason);
+                nativeStartup = Task.Run(() => coldBoot ? InitializeAfterBootAsync(token) : InitializeNativeAsync(token));
+            }
+
+            // Let Dalamud finish its boot load before waiting on another plugin.
+            return coldBoot ? Task.CompletedTask : nativeStartup;
+        }
+    }
+
+    private async Task InitializeAfterBootAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var release = await NativeStartupWait.WaitAsync(() => PluginInterface.InstalledPlugins
+                .Any(plugin => plugin.InternalName == "DailyRoutines" && plugin.IsLoaded), cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (release == NativeStartupRelease.DailyRoutinesReady)
+                Log.Information("Daily Routines 已加载，开始原生初始化。");
+            else
+                Log.Information("等待 Daily Routines 达到 60 秒，开始独立原生初始化。");
+            await InitializeNativeAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Log.Error(error, "回收之王冷启动原生初始化失败。");
+            try { await DisposeNativeAsync().ConfigureAwait(false); }
+            catch (Exception cleanupError) { Log.Error(cleanupError, "回收之王初始化失败后的清理未完成。"); }
+        }
+    }
+
+    private async Task InitializeNativeAsync(CancellationToken cancellationToken)
+    {
+        Task toolkitInitialization;
+        lock (nativeLifecycle)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (disposing || Framework.IsFrameworkUnloading) return;
+            toolkitStarted = true;
+            toolkitInitialization = KamiToolKitLibrary.InitializeAsync(PluginInterface,
+                cancellationToken: cancellationToken, registrationLock: nativeLifecycle);
+        }
+        await toolkitInitialization.ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await Framework.RunOnTick(() =>
+        {
+            lock (nativeLifecycle)
+            {
+                if (disposing || Framework.IsFrameworkUnloading) return;
+                cancellationToken.ThrowIfCancellationRequested();
+                RegisterNativeFeatures();
+            }
+        }, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private void RegisterNativeFeatures()
+    {
+        window = new NativeListWindow(this)
+        {
+            InternalName = "RecycleKingList", Title = "回收之王", Size = new(696, 530),
+        };
+        Sales = new BatchSale(this);
+        Desynthesis = new BatchDesynthesis(this);
+        Armoury = new ArmouryCleanup(this);
+        MarketRefresh = new MarketRefresh(this);
+        inventoryButton = new InventoryButton(this);
+        deliveryLevels = new ExpertDeliveryLevels(this);
+        overlayHider = new AutoRetainerOverlayHider(this);
+        bagOverlay = new RecycleBagOverlay(this);
+        PluginInterface.UiBuilder.Draw += DrawOverlays;
+        PluginInterface.GetIpcProvider<uint[]>(HighlightIpcName).RegisterFunc(() => HighlightedItemIds().ToArray());
+        highlightIpcRegistered = true;
+        ipc = new RecycleKingIpc(this);
+        ipc.Register();
+        foreach (var command in CommandNames)
+            if (Commands.AddHandler(command, new CommandInfo((_, _) => OpenList()) { HelpMessage = "打开回收之王物品清单。" }))
+                registeredCommands.Add(command);
+        ContextMenu.OnMenuOpened += OnMenuOpened;
+        PluginInterface.UiBuilder.OpenMainUi += OpenList;
+        PluginInterface.UiBuilder.OpenConfigUi += OpenList;
+        Log.Information("RecycleKing {Version} 原生初始化完成。操作日志可在 /xllog 按 RecycleKing 筛选。",
+            PluginInterface.Manifest.AssemblyVersion);
     }
 
     private void OnMenuOpened(IMenuOpenedArgs args)
@@ -210,26 +282,58 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     public async ValueTask DisposeAsync()
     {
-        disposing = true;
-        ipc?.Dispose();
-        PluginInterface.GetIpcProvider<uint[]>(HighlightIpcName).UnregisterFunc();
-        PluginInterface.UiBuilder.Draw -= DrawOverlays;
-        overlayHider?.Dispose();
-        await Framework.Run(() =>
+        Task? pendingStartup;
+        lock (nativeLifecycle)
         {
-            ContextMenu.OnMenuOpened -= OnMenuOpened;
-            PluginInterface.UiBuilder.OpenMainUi -= OpenList;
-            PluginInterface.UiBuilder.OpenConfigUi -= OpenList;
-            foreach (var command in CommandNames) Commands.RemoveHandler(command);
-            window?.StopPendingOpen();
-            MarketRefresh?.Dispose();
-            Sales?.Dispose();
-            Desynthesis?.Dispose();
-            Armoury?.Dispose();
-            inventoryButton?.Dispose();
-            deliveryLevels?.Dispose();
-        });
-        if (window is not null) await window.DisposeAsync();
-        await KamiToolKitLibrary.DisposeAsync();
+            if (disposing) return;
+            disposing = true;
+            startupCancellation?.Cancel();
+            pendingStartup = nativeStartup;
+        }
+
+        try
+        {
+            if (pendingStartup != null) await pendingStartup.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (startupCancellation?.IsCancellationRequested == true) { }
+        catch (Exception error) { Log.Error(error, "卸载时发现回收之王初始化失败。"); }
+        finally
+        {
+            startupCancellation?.Dispose();
+            await DisposeNativeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task DisposeNativeAsync()
+    {
+        if (!toolkitStarted) return;
+        toolkitStarted = false;
+        try
+        {
+            await Framework.RunOnFrameworkThread(() =>
+            {
+                ipc?.Dispose();
+                if (highlightIpcRegistered) PluginInterface.GetIpcProvider<uint[]>(HighlightIpcName).UnregisterFunc();
+                PluginInterface.UiBuilder.Draw -= DrawOverlays;
+                overlayHider?.Dispose();
+                ContextMenu.OnMenuOpened -= OnMenuOpened;
+                PluginInterface.UiBuilder.OpenMainUi -= OpenList;
+                PluginInterface.UiBuilder.OpenConfigUi -= OpenList;
+                foreach (var command in registeredCommands) Commands.RemoveHandler(command);
+                window?.StopPendingOpen();
+                MarketRefresh?.Dispose();
+                Sales?.Dispose();
+                Desynthesis?.Dispose();
+                Armoury?.Dispose();
+                inventoryButton?.Dispose();
+                deliveryLevels?.Dispose();
+            }).ConfigureAwait(false);
+            // Kami's asynchronous window close can wait for later game frames.
+            if (window is { } list) await Task.Run(async () => await list.DisposeAsync()).ConfigureAwait(false);
+        }
+        finally
+        {
+            await KamiToolKitLibrary.DisposeAsync().ConfigureAwait(false);
+        }
     }
 }

@@ -2,6 +2,10 @@
 
 [中文更新记录](CHANGELOG.zh-CN.md)
 
+## 0.1.7.2 — 2026-12-04
+
+- On cold start, wait up to 60 seconds for Daily Routines before enabling native features. Manual enable initializes immediately.
+
 ## 0.1.7.1 — 2026-11-30
 
 - Batch selling waits for the inventory menu to settle before checking the native sell action.
