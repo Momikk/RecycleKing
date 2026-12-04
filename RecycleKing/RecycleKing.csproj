@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.7.4</Version>
+    <Version>0.1.7.5</Version>
     <Author>Momikk</Author>
     <Name>回收之王 RecycleKing</Name>
     <RepoUrl>https://github.com/Momikk/RecycleKing</RepoUrl>
@@ -12,7 +12,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <CanUnloadAsync>true</CanUnloadAsync>
-    <Changelog>版本 0.1.7.4&#10;·恢复冷启动时对 Daily Routines 最多 60 秒的等待，并异步准备界面服务，避免同步等待阻塞启动。&#10;English&#10;·Restore the cold-start wait of up to 60 seconds for Daily Routines and load interface services asynchronously to avoid blocking startup.</Changelog>
+    <Changelog>版本 0.1.7.5&#10;·冷启动时等待 Daily Routines 加载并注册 /pdr，最多等 60 秒，超时后独立初始化。&#10;English&#10;·On cold start, wait up to 60 seconds for Daily Routines to load and register /pdr, then initialize independently on timeout.</Changelog>
     <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>

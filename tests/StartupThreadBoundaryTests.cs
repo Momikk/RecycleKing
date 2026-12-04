@@ -20,7 +20,9 @@ internal static class StartupThreadBoundaryTests
         var toolkit = MethodBody(toolkitSource, "InitializeAsync");
         var config = MethodBody(toolkitSource, "LoadAddonConfigFileAsync");
         var loader = MethodBody(pluginSource, "LoadAsync");
+        var boot = MethodBody(pluginSource, "InitializeAfterBootAsync");
         var native = MethodBody(pluginSource, "InitializeNativeAsync");
+        var dispose = MethodBody(pluginSource, "DisposeAsync");
         var callbacks = MethodBody(toolkit, "RegisterCallbacks", localFunction: true);
         var toolkitTick = TickBody(toolkit);
         var pluginTick = TickBody(native);
@@ -29,7 +31,7 @@ internal static class StartupThreadBoundaryTests
             "toolkit startup must resolve services through the awaited asynchronous IoC entry point without a captured continuation");
         Check(!Regex.IsMatch(toolkit, @"\.\s*Create\s*<\s*Services\s*>"),
             "the synchronous service-resolution entry point must not reappear in cold startup");
-        Check(NoSynchronousWait(toolkit + config + loader + native),
+        Check(NoSynchronousWait(toolkit + config + loader + boot + native),
             "startup entry points must contain no Task.Result, Wait, Sleep, or GetAwaiter().GetResult blocking bridge");
         Check(Regex.Matches(toolkit, @"\.\s*RunOnTick\s*\(").Count == 1
             && !Regex.IsMatch(toolkit, @"\.\s*Run\s*\("),
@@ -55,6 +57,17 @@ internal static class StartupThreadBoundaryTests
             && !Regex.IsMatch(pluginTick, @"\bawait\b|KamiToolKitLibrary|CreateAsync|LoadAddonConfigFileAsync")
             && Regex.IsMatch(pluginTick, @"\bRegisterNativeFeatures\s*\(\s*\)"),
             "the plugin must await background toolkit initialization before scheduling only its native features on the framework");
+        Check(Regex.IsMatch(loader, @"startupCancellation\s*=\s*NativeStartupWait\s*\.\s*CreateStartupCancellation\s*\(\s*coldBoot\s*,\s*cancellationToken\s*\)")
+            && !Regex.IsMatch(loader, @"CreateLinkedTokenSource\s*\("),
+            "the actual plugin loader must use cold/manual cancellation ownership instead of unconditionally linking to the host timeout");
+        Check(Regex.IsMatch(boot, @"PluginInterface\s*\.\s*InstalledPlugins")
+            && Regex.IsMatch(boot, @"\.\s*IsLoaded\b")
+            && Regex.IsMatch(boot, @"NativeStartupWait\s*\.\s*IsDailyRoutinesReady\s*\([^,]+,\s*Commands\s*\.\s*Commands\s*\.\s*Keys\s*\)"),
+            "the actual boot wait must bind public installed-plugin load state and registered command keys through the dual-condition readiness helper");
+        var cancelStartup = Regex.Match(dispose, @"startupCancellation\s*\?\.\s*Cancel\s*\(\s*\)");
+        var awaitStartup = Regex.Match(dispose, @"await\s+pendingStartup\s*\.\s*ConfigureAwait\s*\(\s*false\s*\)");
+        Check(cancelStartup.Success && awaitStartup.Success && cancelStartup.Index < awaitStartup.Index,
+            "plugin unload must cancel its owned startup source before asynchronously waiting for startup cleanup");
 
         // Three independent cold starts share a framework scheduler, but their
         // service resolution and file I/O have separate controlled completion gates.

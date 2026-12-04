@@ -70,7 +70,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             var coldBoot = (PluginInterface.Reason & PluginLoadReason.Boot) != 0;
             if (nativeStartup is null)
             {
-                startupCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                startupCancellation = NativeStartupWait.CreateStartupCancellation(coldBoot, cancellationToken);
                 var token = startupCancellation.Token;
                 Log.Information("RecycleKing {Version} 基础加载完成，加载原因：{Reason}。",
                     PluginInterface.Manifest.AssemblyVersion, PluginInterface.Reason);
@@ -86,13 +86,19 @@ public sealed class Plugin : IAsyncDalamudPlugin
     {
         try
         {
-            var release = await NativeStartupWait.WaitAsync(() => PluginInterface.InstalledPlugins
-                .Any(plugin => plugin.InternalName == "DailyRoutines" && plugin.IsLoaded), cancellationToken).ConfigureAwait(false);
+            var dailyRoutinesLoaded = false;
+            var release = await NativeStartupWait.WaitAsync(() =>
+            {
+                dailyRoutinesLoaded = PluginInterface.InstalledPlugins
+                    .Any(plugin => plugin.InternalName == "DailyRoutines" && plugin.IsLoaded);
+                return NativeStartupWait.IsDailyRoutinesReady(dailyRoutinesLoaded, Commands.Commands.Keys);
+            }, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (release == NativeStartupRelease.DailyRoutinesReady)
-                Log.Information("Daily Routines 已加载，开始原生初始化。");
+                Log.Information("Daily Routines 已加载且 /pdr 已注册，开始原生初始化。");
             else
-                Log.Information("等待 Daily Routines 达到 60 秒，开始独立原生初始化。");
+                Log.Information("等待 Daily Routines 注册 /pdr 达到 {Seconds} 秒，开始独立原生初始化。DailyRoutines.IsLoaded={IsLoaded}。",
+                    NativeStartupWait.MaximumWaitSeconds, dailyRoutinesLoaded);
             await InitializeNativeAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }

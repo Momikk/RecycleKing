@@ -1073,7 +1073,7 @@ var cancelledStartupCaught = false;
 try { await cancelledStartup.WaitAsync(TimeSpan.FromSeconds(2)); }
 catch (OperationCanceledException error) { cancelledStartupCaught = error.CancellationToken == cancelWaitingStartup.Token; }
 var probesAfterStartupCancellation = cancelledStartupProbes;
-cancelledStartupClock.Advance(TimeSpan.FromMinutes(2));
+cancelledStartupClock.Advance(TimeSpan.FromMinutes(3));
 Check(cancelledStartupCaught && cancelledStartup.IsCanceled && cancelledStartupClock.ActiveTimers == 0,
     "cancelling a waiting startup cancels its delay instead of continuing after readiness or timeout");
 Check(cancelledStartupProbes == probesAfterStartupCancellation && cancelledStartupProbes == 1,
@@ -1088,6 +1088,79 @@ wallClockStartup.ShiftWallClock(TimeSpan.FromDays(-730));
 wallClockStartup.Advance(TimeSpan.FromMilliseconds(59_750));
 Check(await wallClockWait.WaitAsync(TimeSpan.FromSeconds(2)) == NativeStartupRelease.TimedOut,
     "a backward wall-clock correction cannot extend the sixty-second monotonic deadline");
+Check(NativeStartupWait.IsDailyRoutinesReady(true, new[] { "/rking", "/pdr", "/pdr-extra" }),
+    "a loaded Daily Routines with the exact public /pdr command is ready among unrelated registered commands");
+Check(!NativeStartupWait.IsDailyRoutinesReady(false, new[] { "/pdr" }),
+    "a registered /pdr command cannot release startup before Daily Routines itself is loaded");
+Check(!NativeStartupWait.IsDailyRoutinesReady(true, Array.Empty<string>()),
+    "Daily Routines being loaded is insufficient until its exact public command has registered");
+foreach (var inexactDailyRoutinesCommand in new[] { "pdr", "/PDR", "/Pdr", "/pdr-extra", "/pdr extra", "prefix/pdr", " /pdr", "/pdr " })
+{
+    Check(!NativeStartupWait.IsDailyRoutinesReady(true, new[] { inexactDailyRoutinesCommand }),
+        "Daily Routines readiness does not accept case changes, missing slash, prefixes, suffixes or whitespace around /pdr");
+}
+using var alreadyCancelledLoad = new CancellationTokenSource();
+alreadyCancelledLoad.Cancel();
+foreach (var startupMode in new[] { false, true })
+{
+    var startupRejected = false;
+    try { using var unexpectedStartupCancellation = NativeStartupWait.CreateStartupCancellation(startupMode, alreadyCancelledLoad.Token); }
+    catch (OperationCanceledException error) { startupRejected = error.CancellationToken == alreadyCancelledLoad.Token; }
+    Check(startupRejected, "both cold and manual startup reject an already cancelled host load before creating startup work");
+}
+using var coldHostLoad = new CancellationTokenSource();
+using var coldStartupCancellation = NativeStartupWait.CreateStartupCancellation(true, coldHostLoad.Token);
+var delayedCommandClock = new StartupTestClock();
+string[] delayedPublicCommands = [];
+var waitingForPublicCommand = NativeStartupWait.WaitAsync(
+    () => NativeStartupWait.IsDailyRoutinesReady(true, delayedPublicCommands), coldStartupCancellation.Token, delayedCommandClock);
+delayedCommandClock.Advance(TimeSpan.FromSeconds(50));
+await UntilStartupObservation(() => delayedCommandClock.CreatedTimers >= 2 || waitingForPublicCommand.IsCompleted);
+coldHostLoad.Cancel();
+Check(coldHostLoad.IsCancellationRequested && !coldStartupCancellation.IsCancellationRequested && !waitingForPublicCommand.IsCompleted,
+    "the host load token expiring at fifty seconds cannot cancel an independently owned cold-start wait");
+delayedCommandClock.Advance(TimeSpan.FromSeconds(5));
+await UntilStartupObservation(() => delayedCommandClock.CreatedTimers >= 3 || waitingForPublicCommand.IsCompleted);
+Check(!waitingForPublicCommand.IsCompleted,
+    "a loaded Daily Routines without /pdr still holds cold startup after the host load token expired");
+delayedPublicCommands = ["/pdr"];
+delayedCommandClock.Advance(TimeSpan.FromMilliseconds(250));
+Check(await waitingForPublicCommand.WaitAsync(TimeSpan.FromSeconds(2)) == NativeStartupRelease.DailyRoutinesReady,
+    "late /pdr registration releases the still-live cold startup on its next poll after fifty-five seconds");
+using var timedOutHostLoad = new CancellationTokenSource();
+using var timedOutColdStartup = NativeStartupWait.CreateStartupCancellation(true, timedOutHostLoad.Token);
+var independentTimeoutClock = new StartupTestClock();
+var independentTimeout = NativeStartupWait.WaitAsync(() => false, timedOutColdStartup.Token, independentTimeoutClock);
+independentTimeoutClock.Advance(TimeSpan.FromSeconds(50));
+await UntilStartupObservation(() => independentTimeoutClock.CreatedTimers >= 2 || independentTimeout.IsCompleted);
+timedOutHostLoad.Cancel();
+Check(!timedOutColdStartup.IsCancellationRequested && !independentTimeout.IsCompleted,
+    "an earlier host-token deadline leaves the cold-start timeout independently owned");
+independentTimeoutClock.Advance(TimeSpan.FromSeconds(10));
+Check(await independentTimeout.WaitAsync(TimeSpan.FromSeconds(2)) == NativeStartupRelease.TimedOut
+    && independentTimeoutClock.ActiveTimers == 0,
+    "a cold start still receives its full sixty-second wait after the host load token was cancelled earlier");
+using var unloadHostLoad = new CancellationTokenSource();
+using var unloadStartupCancellation = NativeStartupWait.CreateStartupCancellation(true, unloadHostLoad.Token);
+var unloadWaitClock = new StartupTestClock();
+var unloadWait = NativeStartupWait.WaitAsync(() => false, unloadStartupCancellation.Token, unloadWaitClock);
+unloadStartupCancellation.Cancel();
+var unloadWaitCancelled = false;
+try { await unloadWait.WaitAsync(TimeSpan.FromSeconds(2)); }
+catch (OperationCanceledException error) { unloadWaitCancelled = error.CancellationToken == unloadStartupCancellation.Token; }
+Check(unloadWaitCancelled && unloadWait.IsCanceled && !unloadHostLoad.IsCancellationRequested && unloadWaitClock.ActiveTimers == 0,
+    "unloading can cancel the independent cold-start source and its polling timer without cancelling the host token");
+using var manualHostLoad = new CancellationTokenSource();
+using var manualStartupCancellation = NativeStartupWait.CreateStartupCancellation(false, manualHostLoad.Token);
+Check(!manualStartupCancellation.IsCancellationRequested, "a manual startup begins with an uncancelled linked startup source");
+var manualWaitClock = new StartupTestClock();
+var manualWait = NativeStartupWait.WaitAsync(() => false, manualStartupCancellation.Token, manualWaitClock);
+manualHostLoad.Cancel();
+var manualWaitCancelled = false;
+try { await manualWait.WaitAsync(TimeSpan.FromSeconds(2)); }
+catch (OperationCanceledException error) { manualWaitCancelled = error.CancellationToken == manualStartupCancellation.Token; }
+Check(manualStartupCancellation.IsCancellationRequested && manualWaitCancelled && manualWait.IsCanceled && manualWaitClock.ActiveTimers == 0,
+    "manual startup keeps host-load cancellation linked through its startup source and waiting timer");
 Console.WriteLine($"Passed {checks} total checks including cancellable cold-start native UI waiting.");
 
 var repositoryRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
