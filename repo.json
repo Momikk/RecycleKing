@@ -1,15 +1,15 @@
 [
   {
     "DownloadCount": 0,
-    "LastUpdate": 1796385064,
+    "LastUpdate": 1796385519,
     "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/Momikk/RecycleKing/756869766f4a420194bd6f57f04b305323a460fd/dist/RecycleKing-0.1.7.3.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Momikk/RecycleKing/756869766f4a420194bd6f57f04b305323a460fd/dist/RecycleKing-0.1.7.3.zip",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Momikk/RecycleKing/920a8edcf851c6bd7360c748b168304a08283dc2/dist/RecycleKing-0.1.7.4.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Momikk/RecycleKing/920a8edcf851c6bd7360c748b168304a08283dc2/dist/RecycleKing-0.1.7.4.zip",
     "IsHide": false,
     "Author": "Momikk",
     "Name": "回收之王 RecycleKing",
     "InternalName": "RecycleKing",
-    "AssemblyVersion": "0.1.7.3",
+    "AssemblyVersion": "0.1.7.4",
     "Description": "使用原生 UI 管理回收清单，支持批量出售、当前标签自动分解，以及未登记套装装备一键出库。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Momikk/RecycleKing",
@@ -25,7 +25,7 @@
     "LoadPriority": 0,
     "IconUrl": "https://raw.githubusercontent.com/Momikk/RecycleKing/main/images/icon.png",
     "Punchline": "管理回收清单，在出售界面批量出售背包废品。",
-    "Changelog": "版本 0.1.7.3\n·撤回启动时等待 Daily Routines 的改动，恢复之前的启动方式，以应对更新后游戏卡死的反馈。\nEnglish\n·Restore the previous startup behavior after reports of the game freezing following the update.",
+    "Changelog": "版本 0.1.7.4\n·恢复冷启动时对 Daily Routines 最多 60 秒的等待，并异步准备界面服务，避免同步等待阻塞启动。\nEnglish\n·Restore the cold-start wait of up to 60 seconds for Daily Routines and load interface services asynchronously to avoid blocking startup.",
     "AcceptsFeedback": true
   }
 ]
