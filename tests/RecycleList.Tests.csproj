@@ -22,6 +22,5 @@
     <Compile Include="../RecycleKing/SaleStatistics.cs" Link="SaleStatistics.cs" />
     <Compile Include="../RecycleKing/RecycleSort.cs" Link="RecycleSort.cs" />
     <Compile Include="../RecycleKing/MarketHistory.cs" Link="MarketHistory.cs" />
-    <Compile Include="../RecycleKing/NativeStartupWait.cs" Link="NativeStartupWait.cs" />
   </ItemGroup>
 </Project>

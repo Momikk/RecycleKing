@@ -2,6 +2,10 @@
 
 [中文更新记录](CHANGELOG.zh-CN.md)
 
+## 0.1.7.3 — 2026-12-04
+
+- Restore the previous startup behavior after reports of the game freezing following the update.
+
 ## 0.1.7.2 — 2026-12-04
 
 - On cold start, wait up to 60 seconds for Daily Routines before enabling native features. Manual enable initializes immediately.

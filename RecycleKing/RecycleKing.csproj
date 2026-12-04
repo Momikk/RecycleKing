@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.7.2</Version>
+    <Version>0.1.7.3</Version>
     <Author>Momikk</Author>
     <Name>回收之王 RecycleKing</Name>
     <RepoUrl>https://github.com/Momikk/RecycleKing</RepoUrl>
@@ -12,7 +12,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <CanUnloadAsync>true</CanUnloadAsync>
-    <Changelog>版本 0.1.7.2&#10;·冷启动时等 Daily Routines 加载后再启用原生功能，最多等 60 秒。手动启用时直接初始化。&#10;English&#10;·On cold start, wait up to 60 seconds for Daily Routines before enabling native features. Manual enable initializes immediately.</Changelog>
+    <Changelog>版本 0.1.7.3&#10;·撤回启动时等待 Daily Routines 的改动，恢复之前的启动方式，以应对更新后游戏卡死的反馈。&#10;English&#10;·Restore the previous startup behavior after reports of the game freezing following the update.</Changelog>
     <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>

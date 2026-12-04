@@ -51,9 +51,7 @@ public static class KamiToolKitLibrary
     public static async Task InitializeAsync
     (
         IDalamudPluginInterface pluginInterface,
-        string?                 defaultWindowSubtitle = null,
-        CancellationToken       cancellationToken = default,
-        object?                 registrationLock = null
+        string?                 defaultWindowSubtitle = null
     )
     {
         DefaultWindowSubtitle = defaultWindowSubtitle;
@@ -75,18 +73,9 @@ public static class KamiToolKitLibrary
 
         AddonConfigFile = await LoadAddonConfigFileAsync();
 
-        await IFramework.Get().RunOnTick(() =>
-        {
-            if (registrationLock == null) RegisterCallbacks();
-            else lock (registrationLock) RegisterCallbacks();
-        }, cancellationToken: cancellationToken);
+        await IFramework.Get().Run(NativeAddon.InitializeCloseCallback);
 
-        void RegisterCallbacks()
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            NativeAddon.InitializeCloseCallback();
-            RegisterDebugHelpers();
-        }
+        RegisterDebugHelpers();
     }
 
     /// <summary>
