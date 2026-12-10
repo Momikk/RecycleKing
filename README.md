@@ -6,7 +6,7 @@
 
 <p align="center">用于整理 FFXIV 回收清单、批量处理背包废品的 Dalamud 插件。</p>
 
-<p align="center"><strong>当前版本：0.1.7.5</strong></p>
+<p align="center"><strong>当前版本：0.1.8.0</strong></p>
 
 <p align="center">
   <a href="CHANGELOG.md">查看更新记录</a> · <a href="docs/ipc.md">插件联动 IPC</a> · <a href="README.en.md">English README</a>

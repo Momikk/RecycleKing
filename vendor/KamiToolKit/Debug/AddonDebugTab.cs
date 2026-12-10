@@ -1,13 +1,11 @@
-﻿using Dalamud.Bindings.ImGui;
+using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
-using KamiToolKit.BaseTypes;
+using KamiToolKit.Core.Primitives;
 
 namespace KamiToolKit.Debug;
 
-internal static class AddonDebugTab
-{
-    public static unsafe void Draw()
-    {
+internal static class AddonDebugTab {
+    public static unsafe void Draw() {
         using var tabItem = ImRaii.TabItem("Addons");
         if (!tabItem) return;
 
@@ -21,8 +19,7 @@ internal static class AddonDebugTab
 
         ImGui.TableHeadersRow();
 
-        foreach (var addon in NativeAddon.CreatedAddons)
-        {
+        foreach (var addon in NativeAddon.CreatedAddons) {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.Text(addon.GetType().Name);

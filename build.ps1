@@ -35,7 +35,7 @@ try {
     $output = Join-Path $PSScriptRoot "RecycleKing\bin\$Configuration"
     $stage = Join-Path $PSScriptRoot "artifacts\$Configuration-$version"
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
-    foreach ($name in @('RecycleKing.dll', 'RecycleKing.KamiToolKit.dll', 'RecycleKing.json', 'licenses', 'Assets', 'images')) {
+    foreach ($name in @('RecycleKing.dll', 'RecycleKing.KamiToolKit.dll', 'RecycleKing.deps.json', 'RecycleKing.json', 'licenses', 'Assets', 'images')) {
         Copy-Item -LiteralPath (Join-Path $output $name) -Destination $stage -Recurse -Force
     }
     foreach ($name in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'CHANGELOG.md', 'README.md', 'README.en.md')) {
@@ -44,6 +44,7 @@ try {
     $stageDocs = Join-Path $stage 'docs'
     New-Item -ItemType Directory -Path $stageDocs -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs\ipc.md') -Destination $stageDocs -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs\kamitoolkit-migration.md') -Destination $stageDocs -Force
     $manifest = Get-Content -LiteralPath (Join-Path $stage 'RecycleKing.json') -Raw | ConvertFrom-Json
     if ($manifest.AssemblyVersion -ne $version -or [string]::IsNullOrWhiteSpace($manifest.Changelog)) {
         throw '插件清单版本或更新说明不正确。'

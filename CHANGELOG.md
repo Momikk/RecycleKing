@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.1.8.0 — 2026-12-10
+
+· 改善回收清单关闭、重开及开窗重载时的窗口处理。
+
+### English
+
+· Improve recycling-list handling when closing, reopening, or reloading the plugin with the window open.
+
 ## 0.1.7.5 — 2026-12-04
 
 · 启动时等 Daily Routines 就绪再加载界面。

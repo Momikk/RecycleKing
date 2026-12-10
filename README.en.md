@@ -6,7 +6,7 @@
 
 <p align="center">A Dalamud plugin for organizing your recycling list and clearing out unwanted items in FFXIV.</p>
 
-<p align="center"><strong>Current version: 0.1.7.5</strong></p>
+<p align="center"><strong>Current version: 0.1.8.0</strong></p>
 
 <p align="center">
   <a href="CHANGELOG.md">Changelog</a> · <a href="docs/ipc.md">Plugin IPC</a> · <a href="README.md">中文 README</a>

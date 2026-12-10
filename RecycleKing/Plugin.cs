@@ -234,7 +234,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     {
         if (window is null) return false;
         if (open) window.RequestOpen();
-        else window.Close();
+        else window.CloseList();
         return true;
     }
 
@@ -333,9 +333,10 @@ public sealed class Plugin : IAsyncDalamudPlugin
                 Armoury?.Dispose();
                 inventoryButton?.Dispose();
                 deliveryLevels?.Dispose();
+                window?.Close();
             }).ConfigureAwait(false);
-            // Kami's asynchronous window close can wait for later game frames.
-            if (window is { } list) await Task.Run(async () => await list.DisposeAsync()).ConfigureAwait(false);
+            // Keep the toolkit alive until its native window has finished releasing.
+            if (window is { } list) await list.DisposeAsync().ConfigureAwait(false);
         }
         finally
         {

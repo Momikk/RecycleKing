@@ -1,11 +1,20 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
     <!-- Project settings -->
     <PropertyGroup>
-        <LangVersion>preview</LangVersion><Nullable>annotations</Nullable><EnableNETAnalyzers>false</EnableNETAnalyzers><AssemblyName>RecycleKing.KamiToolKit</AssemblyName>
         <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
-        <NoWarn>CS1591</NoWarn>
-        <ImplicitUsings>enable</ImplicitUsings>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <AssemblyName>RecycleKing.KamiToolKit</AssemblyName>
+        <Version>3.0.46</Version>
     </PropertyGroup>
+
+    <!-- NuGet settings -->
+    <PropertyGroup>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="README.md" Pack="true" PackagePath="\"/>
+    </ItemGroup>
 
     <!-- Dalamud.NET.Sdk settings -->
     <PropertyGroup>
@@ -14,7 +23,7 @@
 
     <!-- Assets -->
     <ItemGroup>
-        <Content Include="Assets\**\*.png" CopyToOutputDirectory="Always" />
+        <Content Include="Assets\**\*.png" CopyToOutputDirectory="Always"/>
     </ItemGroup>
 
     <!-- FFXIVClientStructs -->

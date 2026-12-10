@@ -6,7 +6,8 @@ using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI;
+using KamiToolKit.UI.Nodes;
 using Lumina.Data.Parsing.Uld;
 using Item = Lumina.Excel.Sheets.Item;
 
@@ -102,7 +103,7 @@ internal sealed unsafe class ExpertDeliveryLevels : IDisposable
                 var label = new TextNode
                 {
                     FontSize = name->FontSize, Size = new Vector2(64, name->Height),
-                    AlignmentType = AlignmentType.Right, TextColorID = 8,
+                    AlignmentType = AlignmentType.Right, TextColor = ColorHelper.GetColor(8),
                 };
                 try { label.AttachNode(name->ParentNode); }
                 catch { label.Dispose(); throw; }
@@ -121,7 +122,7 @@ internal sealed unsafe class ExpertDeliveryLevels : IDisposable
                 heading = new TextNode
                 {
                     String = "品级", FontSize = 12, Size = new(64, 24), AlignmentType = AlignmentType.Right,
-                    TextColorID = 8,
+                    TextColor = ColorHelper.GetColor(8),
                 };
                 heading.AttachNode((AtkUnitBase*)addon);
             }

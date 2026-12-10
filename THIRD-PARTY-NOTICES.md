@@ -1,10 +1,10 @@
 # Third-party notices
 
-RecycleKing includes a source snapshot of [KamiToolKit](https://github.com/Dalamud-DailyRoutines/KamiToolKit), originally by [MidoriKami](https://github.com/MidoriKami/KamiToolKit), under the MIT license. The snapshot was copied from this workspace's SuitKing dependency, based on upstream commit `e6f316bcb06da25020f2d300345b339789fa7efb`.
+RecycleKing 0.1.8.0 bundles [MidoriKami's KamiToolKit 3.0.46 source](https://github.com/MidoriKami/KamiToolKit/tree/282fd169e444337a252e20e77dc54649165d866a) under GNU AGPL v3. The full [upstream license](vendor/KamiToolKit/LICENSE) ships as `licenses/KamiToolKit-AGPL-3.0.txt`. The corresponding source and local changes are in this repository. RecycleKing is AGPL-3.0-only.
 
-The complete copyright and MIT license are preserved in [vendor/KamiToolKit/LICENSE](vendor/KamiToolKit/LICENSE) and included in the package as `licenses/KamiToolKit-MIT.txt`. RecycleKing itself is AGPL-3.0-only.
+The library builds against the CN Dalamud API 15 SDK as `RecycleKing.KamiToolKit` and uses the `RecycleKing.TypeMappedCustomNodes` data key. Local changes protect title and subtitle updates during closing, clear the window and root references after native destruction, wait asynchronously for allocation release, and coordinate native registration with cancellation and unload. See the [migration notes](docs/kamitoolkit-migration.md).
 
-Local changes inherited from SuitKing: API 15 build settings, nullable annotations, ReadOnlySeString compatibility changes, and a NativeAddon title/subtitle lifecycle fix. This project changes the dependency assembly name to `RecycleKing.KamiToolKit` to isolate its static state from other plugins. No Daily Routines module code is bundled.
+Releases through 0.1.7.5 used MIT-licensed [source from the Dalamud-DailyRoutines fork](https://github.com/Dalamud-DailyRoutines/KamiToolKit/tree/e6f316bcb06da25020f2d300345b339789fa7efb). That license is retained in the [historical snapshot](https://github.com/Momikk/RecycleKing/blob/v0.1.7.5/vendor/KamiToolKit/LICENSE) and the older ZIPs as `licenses/KamiToolKit-MIT.txt`. The older snapshot included CN build and text compatibility changes, guards for title and subtitle lifetime, and cancellation during asynchronous startup.
 
 Batch selling is an independent implementation using the native interfaces documented in [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs). Context-menu, quantity-dialog, and shop transaction layouts were checked against FFXIVClientStructs; the workflow was also compared with the publicly available AutoRetainer inventory-management and ECommons UI helpers. Neither project is a bundled runtime dependency, and no hooks or signature-scanned sale delegates are copied from them.
 

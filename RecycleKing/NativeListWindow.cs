@@ -1,8 +1,10 @@
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Interfaces;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using Lumina.Data.Parsing.Uld;
 using Item = Lumina.Excel.Sheets.Item;
 
@@ -36,6 +38,7 @@ internal sealed unsafe class NativeListWindow : NativeAddon
     private int revision = -1;
     private bool confirmClear;
     private bool pendingOpen;
+    private bool tickStopped;
     private long refreshAgeAfter;
     private RecycleSortColumn sortColumn = RecycleSortColumn.Name;
     private bool sortDescending;
@@ -53,28 +56,34 @@ internal sealed unsafe class NativeListWindow : NativeAddon
 
     internal void RequestOpen()
     {
-        if (IsOpen) return;
+        if (tickStopped || plugin.IsDisposing || (IsOpen && !IsClosing)) return;
         pendingOpen = true;
         Tick(null!);
     }
 
     private void Tick(Dalamud.Plugin.Services.IFramework framework)
     {
+        if (tickStopped || plugin.IsDisposing) { pendingOpen = false; return; }
+        // Window allocation may disappear independently of the market query.
+        // Keep Close All policy in sync even while the list is not allocated.
+        RespectCloseAll = plugin.MarketRefresh?.IsRunning != true;
         if (!pendingOpen || IsAllocated) return;
         pendingOpen = false;
         Open();
     }
 
-    public override void Close()
+    // Only explicit user/IPC closure cancels a query. Toolkit's non-virtual
+    // Close and a native hide/finalize must not be treated as a stop request.
+    internal void CloseList()
     {
         pendingOpen = false;
-        plugin.MarketRefresh.Stop();
-        base.Close();
+        plugin.MarketRefresh?.Stop();
+        if (IsAllocated && !IsClosing) Close();
     }
 
     protected override void OnSetup(AtkUnitBase* addon, Span<AtkValue> values)
     {
-        if (WindowNode is WindowNode titleBar) titleBar.CloseButtonNode.OnClick = Close;
+        if (WindowNode is WindowNode titleBar) titleBar.CloseButtonNode.OnClick = CloseList;
         var origin = ContentStartPosition;
         var width = ContentSize.X;
         hideOverlay = new CheckboxNode
@@ -82,14 +91,14 @@ internal sealed unsafe class NativeListWindow : NativeAddon
             Position = origin, Size = new(width, 24), String = "隐藏 AutoRetainer 军票悬浮框",
             IsChecked = plugin.Config.HideAutoRetainerGcOverlay,
             TextTooltip = "仅隐藏悬浮框，不会停止 AutoRetainer 已启用的自动交纳。关闭本选项可恢复；插件更新后可能需要适配。",
-            OnClick = value => plugin.SetHideAutoRetainerGcOverlay(value),
+            OnChecked = value => { if (!IsClosing && !plugin.IsDisposing) plugin.SetHideAutoRetainerGcOverlay(value); },
         };
         AddNode(hideOverlay);
         highlight = new CheckboxNode
         {
             Position = origin + new Vector2(0, 27), Size = new(width, 24), String = "背包清单物品显示粉色遮罩与 X",
             IsChecked = plugin.Config.HighlightListedItems,
-            OnClick = value => plugin.SetHighlightListedItems(value),
+            OnChecked = value => { if (!IsClosing && !plugin.IsDisposing) plugin.SetHighlightListedItems(value); },
         };
         AddNode(highlight);
         heading = new ResNode { Position = origin + new Vector2(0, 56), Size = new(width, 28) };
@@ -122,8 +131,9 @@ internal sealed unsafe class NativeListWindow : NativeAddon
         }
         list = new ListNode<RecycleRow, RecycleRowNode>
         {
+            EnableSelection = false, SelectOnNavigation = false, AutoResetScroll = false, ItemSpacing = 2,
             Position = origin + new Vector2(0, 86), Size = new(width, ContentSize.Y - 158),
-            OptionsList = [], AutoResetScroll = false, ItemSpacing = 2,
+            Options = [],
         };
         list.NoResultsTextNode.TextId = 0;
         list.NoResultsTextNode.String = "清单为空，请右键物品加入回收清单。";
@@ -139,7 +149,7 @@ internal sealed unsafe class NativeListWindow : NativeAddon
             Position = origin + new Vector2(0, ContentSize.Y - 32), Size = new(136, 28),
             String = "清空清单", OnClick = () =>
             {
-                if (plugin.MarketRefresh.IsRunning) return;
+                if (IsClosing || plugin.IsDisposing || plugin.MarketRefresh.IsRunning) return;
                 if (confirmClear) { plugin.Clear(); confirmClear = false; }
                 else confirmClear = true;
                 UpdateControls();
@@ -170,6 +180,7 @@ internal sealed unsafe class NativeListWindow : NativeAddon
 
     protected override void OnUpdate(AtkUnitBase* addon)
     {
+        if (!IsOpen || IsClosing || list is null) return;
         if (revision != plugin.Revision) { confirmClear = false; Refresh(); }
         else if (!confirmClear && plugin.Config.SaleStatistics.Count > 0 && Environment.TickCount64 >= refreshAgeAfter) Refresh();
         UpdateControls();
@@ -177,12 +188,14 @@ internal sealed unsafe class NativeListWindow : NativeAddon
 
     private void Refresh()
     {
-        if (list is null) return;
-        if (hideOverlay is not null) hideOverlay.IsChecked = plugin.Config.HideAutoRetainerGcOverlay;
-        if (highlight is not null) highlight.IsChecked = plugin.Config.HighlightListedItems;
+        if (!IsAllocated || IsClosing || list is null) return;
+        if (hideOverlay is not null && hideOverlay.IsChecked != plugin.Config.HideAutoRetainerGcOverlay)
+            hideOverlay.SetValueSilent(plugin.Config.HideAutoRetainerGcOverlay);
+        if (highlight is not null && highlight.IsChecked != plugin.Config.HighlightListedItems)
+            highlight.SetValueSilent(plugin.Config.HighlightListedItems);
         var sheet = Plugin.Data.GetExcelSheet<Item>();
         var now = DateTimeOffset.UtcNow;
-        list.OptionsList = RecycleSort.Sort(plugin.Config.ItemIds.Select(id => sheet.TryGetRow(id, out var item)
+        list.Options = RecycleSort.Sort(plugin.Config.ItemIds.Select(id => sheet.TryGetRow(id, out var item)
             ? new RecycleRow(id, item.Icon, item.Name.ExtractText(), Statistics(id), RemoveItem, RefreshItem)
             : new RecycleRow(id, 0, $"未知物品 #{id}", Statistics(id), RemoveItem, RefreshItem)),
             row => row.Name, row => row.Id, row => plugin.Config.SaleStatistics.GetValueOrDefault(row.Id),
@@ -196,6 +209,7 @@ internal sealed unsafe class NativeListWindow : NativeAddon
 
     private void ChangeSort(RecycleSortColumn column)
     {
+        if (IsClosing || list is null || plugin.IsDisposing) return;
         sortDescending = sortColumn == column && !sortDescending;
         sortColumn = column;
         confirmClear = false;
@@ -221,7 +235,7 @@ internal sealed unsafe class NativeListWindow : NativeAddon
 
     private void UpdateControls()
     {
-        if (clear is null || cancel is null || count is null || refreshAll is null || progress is null) return;
+        if (!IsAllocated || IsClosing || clear is null || cancel is null || count is null || refreshAll is null || progress is null) return;
         var running = plugin.MarketRefresh.IsRunning;
         RespectCloseAll = !running;
         if (running) confirmClear = false;
@@ -248,13 +262,14 @@ internal sealed unsafe class NativeListWindow : NativeAddon
 
     private void RefreshItem(uint itemId)
     {
-        if (plugin.MarketRefresh.IsRunning) return;
+        if (!IsOpen || IsClosing || plugin.IsDisposing || plugin.MarketRefresh.IsRunning) return;
         confirmClear = false;
         StartMarketRefresh(itemId);
     }
 
     private void ToggleRefresh()
     {
+        if (!IsOpen || IsClosing || plugin.IsDisposing) return;
         confirmClear = false;
         if (!plugin.MarketRefresh.IsRunning)
         {
@@ -267,15 +282,20 @@ internal sealed unsafe class NativeListWindow : NativeAddon
 
     private void StartMarketRefresh(uint? itemId)
     {
+        if (!IsOpen || IsClosing || plugin.IsDisposing) return;
         // Opening ItemSearch can issue Close All before Start returns.
         RespectCloseAll = false;
-        plugin.MarketRefresh.Start(itemId);
-        UpdateControls();
+        try { plugin.MarketRefresh.Start(itemId); }
+        finally
+        {
+            RespectCloseAll = !plugin.MarketRefresh.IsRunning;
+            UpdateControls();
+        }
     }
 
     private void RemoveItem(uint itemId)
     {
-        if (!plugin.MarketRefresh.IsRunning) plugin.Remove(itemId);
+        if (IsOpen && !IsClosing && !plugin.IsDisposing && !plugin.MarketRefresh.IsRunning) plugin.Remove(itemId);
     }
 
     protected override void OnFinalize(AtkUnitBase* addon)
@@ -299,6 +319,8 @@ internal sealed unsafe class NativeListWindow : NativeAddon
     internal void StopPendingOpen()
     {
         pendingOpen = false;
+        if (tickStopped) return;
+        tickStopped = true;
         Plugin.Framework.Update -= Tick;
     }
 }
@@ -314,7 +336,6 @@ internal sealed class RecycleRowNode : ListItemNode<RecycleRow>, IListItemNode
     private readonly TextNode updatedDaysAgo;
     private readonly TextButtonNode update;
     private readonly TextButtonNode remove;
-    private RecycleRow? current;
     private bool? updating;
 
     public RecycleRowNode()
@@ -336,13 +357,13 @@ internal sealed class RecycleRowNode : ListItemNode<RecycleRow>, IListItemNode
         update = new TextButtonNode
         {
             String = "更新", Size = new(56, 28),
-            OnClick = () => { var row = current; row?.Update(row.Id); },
+            OnClick = () => { if (IsVisible && ItemData is { } row) row.Update(row.Id); },
         };
         update.AttachNode(this);
         remove = new TextButtonNode
         {
             String = "删除", Size = new(56, 28),
-            OnClick = () => { var row = current; row?.Remove(row.Id); },
+            OnClick = () => { if (IsVisible && ItemData is { } row) row.Remove(row.Id); },
         };
         remove.AttachNode(this);
     }
@@ -377,7 +398,7 @@ internal sealed class RecycleRowNode : ListItemNode<RecycleRow>, IListItemNode
 
     protected override void SetNodeData(RecycleRow row)
     {
-        current = row;
+        ShowClickableCursor = false;
         icon.IconId = row.Icon;
         icon.IsVisible = row.Icon != 0;
         name.String = row.Name;
