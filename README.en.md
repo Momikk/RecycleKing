@@ -1,27 +1,52 @@
-# 回收之王 RecycleKing
+<p align="center">
+  <img src="images/icon.png" alt="RecycleKing icon" width="128" />
+</p>
 
-<p align="center"><img src="images/icon.png" alt="RecycleKing icon" width="128" /></p>
+<h1 align="center">RecycleKing</h1>
 
-A native “废品回收” button appears at the bottom-left of the inventory during a gil-shop or retainer selling session. It stays visible while the retainer selling list is open and is temporarily disabled during manual sales, context menus, or price editing. Clicking it sells listed items from the four normal bags, including HQ and full stacks. Click again to stop. Open the saved list through plugin settings or `/rking`.
+<p align="center">A Dalamud plugin for organizing your recycling list and clearing out unwanted items in FFXIV.</p>
 
-Right-click an inventory item and select “加入回收清单” at the bottom of the menu, marked with a pink boxed K, to register it. HQ and NQ share one entry. Existing entries disable the add action.
+<p align="center"><strong>Current version: 0.1.7.5</strong></p>
 
-The native, scrollable list has columns for icons, names, the oldest observed sale date, average unit price in gil, days from that sale to its observation, days since that observation, and a compact Delete button. Deleting removes the list entry and its statistics, leaving inventory items untouched. Missing statistics stay blank. Near a native market board, click Update on a row or Update All to refresh statistics from the current world's native listings and sale history. The average counts each of the five cheapest listings and each sale returned by the query once, by unit price. Fewer listings contribute their actual count, and an empty sample stays blank. Update All queries the list one item at a time. Stop Update keeps results already saved. Items unavailable on the market are skipped. Other plugins can also supply statistics through IPC. Dates use the local time zone and ages count complete 24-hour days. Days since observation refresh about once per minute. Click name, date, price or age headers to toggle ascending or descending order; missing data always stays last. The default is ascending Chinese pinyin order. Reopening preserves the current choice until the plugin reloads. A separate clear button requires a second click to confirm. Entries are stored in the plugin configuration and shared by characters using that configuration. Use `/recycleking` or `/rking` to open the list.
+<p align="center">
+  <a href="CHANGELOG.md">Changelog</a> · <a href="docs/ipc.md">Plugin IPC</a> · <a href="README.md">中文 README</a>
+</p>
 
-The armoury chest gains a bottom-left Garbage Out button. It moves items not used by any saved gearset into free normal-bag slots across all categories, including unreferenced soul crystals. HQ and NQ are checked separately, and every matching copy of saved gear is protected. Click again to stop. Having 5 or fewer free normal-bag slots, closing the armoury chest, changed gearset references or changed source items stop the operation. Newly received items are not added to the captured plan. Selling, desynthesis and armoury cleanup cannot run together. Actual item movement remains unverified in-game.
+## Features
 
-A native Auto Desynthesis button appears at the top-right of the desynthesis list. Clicking captures the complete current tab, including rows below the scroll area and HQ items, and processes it one item at a time in list order, waiting for native item processing to end before continuing. Click Stop Desynthesis to stop. Newly produced items appearing in the list are skipped while the original plan continues. It never switches tabs or adds new items to that plan.
+- Add items to the recycling list from the right-click menu
+- Mark listed items in your inventory
+- Sell listed inventory items in batches at NPC shops or through retainers
+- Move Armoury Chest items that aren’t in a saved gearset into your inventory
+- Automatically desynthesize items on the current tab
+- Show item levels in the Expert Delivery list
+- Hide the AutoRetainer Grand Company hand-in overlay
 
-Close any manual desynthesis confirmation or result window first and keep at least three bag slots free. Tab changes, moved or changed items, unrecognized list changes, enabled native bulk desynthesis, unknown confirmations and unconfirmed results stop the operation. For a verified item in the captured plan, the rare/unique warning is acknowledged automatically before waiting for the native button to become enabled. Native bulk desynthesis is never enabled. The normal-quality results option is preserved. Submitted desynthesis may complete after stopping. The output-skipping fix passed offline checks and compilation; its actual continuous-desynthesis behavior still needs in-game verification.
+Use `/rking` or `/recycleking` to open the recycling list.
 
-The Grand Company expert delivery list also gains an item-level column beside the item names.
+## Installation
 
-Version **0.1.7.5 is an early testing release**. On a cold start, native windows and IPC initialize after Daily Routines loads and registers `/pdr`, or after a 60-second wait. Manual enable starts asynchronous initialization immediately. The list is sorted by Chinese pinyin. Listed bag items receive a pink mask and X, temporarily omitted on slots covered by item tooltips, context menus or sale dialogs, taking priority over UndercutKing 0.1.0.21 blue highlights. Both this marker and AutoRetainer GC overlay hiding are enabled by default and can be switched off at the top of the window. Hiding the AutoRetainer overlay does not stop automatic delivery; compatibility may require updates when AutoRetainer changes.
+1. Open Dalamud settings with `/xlsettings` and find the third-party plugin repository settings.
+2. Add the repository URL below, enable it, and save your settings.
 
-Ready menus and quantity confirmations are processed immediately to reduce flicker. Native windows may still appear; fully invisible operation is unverified. Each sale waits for inventory and gil acknowledgement and an idle shop confirmed on a later game frame. Batch selling starts only after clicking the button; saved list entries remain afterward. Equipped items, the armoury chest, and retainer inventory are excluded. Unsellable items are skipped. The batch stops on context or item changes and unrecognized confirmation dialogs. Submitted sales may still complete. The inventory button supports all three bag layouts. The context entry applies to inventory item menus, excluding chat links and key items. Selling, UI placement, themes, scaling, reopening, and unloading still require in-game verification.
+   ```text
+   https://raw.githubusercontent.com/Momikk/DalamudPlugins/main/pluginmaster.json
+   ```
 
-Add the [Momikk plugin feed](https://raw.githubusercontent.com/Momikk/DalamudPlugins/main/pluginmaster.json) in Dalamud's third-party repository settings, then search for **RecycleKing**. Use `/xllog`, filter the source to `RecycleKing`, and include Information/Warning/Error levels to see operation progress and stop reasons. Native errors during desynthesis are also logged. Include the relevant log when reporting a problem. Report problems through [GitHub Issues](https://github.com/Momikk/RecycleKing/issues).
+3. Open the plugin installer with `/xlplugins`, search for **RecycleKing** or **回收之王**, then install and enable it.
 
-Other Dalamud plugins can use the [IPC API](docs/ipc.md) to manage the list and settings and to control batch operations.
+## Feedback
 
-Read the [English changelog](CHANGELOG.md) or [Chinese changelog](CHANGELOG.zh-CN.md). Licensed under **GNU AGPL v3, AGPL-3.0-only**; see the complete [LICENSE](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.md).
+If you run into a problem, feel free to open an issue on [GitHub Issues](https://github.com/Momikk/RecycleKing/issues).
+
+## Project Notice
+
+RecycleKing is a free, open-source community plugin for FFXIV, developed independently of Square Enix, Shengqu Games, and the official FFXIV team.
+
+## License
+
+Copyright (C) 2026 Momikk.
+
+This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0-only)**. See [LICENSE](LICENSE) for the full terms.
+
+The native UI uses the MIT-licensed KamiToolKit. See the [third-party notices](THIRD-PARTY-NOTICES.md) for copyright and modification details.
