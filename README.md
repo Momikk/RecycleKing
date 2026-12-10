@@ -9,7 +9,7 @@
 <p align="center"><strong>当前版本：0.1.7.5</strong></p>
 
 <p align="center">
-  <a href="CHANGELOG.zh-CN.md">查看更新记录</a> · <a href="docs/ipc.md">插件联动 IPC</a> · <a href="README.en.md">English README</a>
+  <a href="CHANGELOG.md">查看更新记录</a> · <a href="docs/ipc.md">插件联动 IPC</a> · <a href="README.en.md">English README</a>
 </p>
 
 ## 当前功能

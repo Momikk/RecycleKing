@@ -38,7 +38,7 @@ try {
     foreach ($name in @('RecycleKing.dll', 'RecycleKing.KamiToolKit.dll', 'RecycleKing.json', 'licenses', 'Assets', 'images')) {
         Copy-Item -LiteralPath (Join-Path $output $name) -Destination $stage -Recurse -Force
     }
-    foreach ($name in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'CHANGELOG.md', 'CHANGELOG.zh-CN.md', 'README.md', 'README.en.md')) {
+    foreach ($name in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'CHANGELOG.md', 'README.md', 'README.en.md')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage -Force
     }
     $stageDocs = Join-Path $stage 'docs'
