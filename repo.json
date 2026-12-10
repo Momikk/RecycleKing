@@ -1,15 +1,15 @@
 [
   {
     "DownloadCount": 0,
-    "LastUpdate": 1796387225,
+    "LastUpdate": 1796912838,
     "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/Momikk/RecycleKing/e386f5676462049bc19d58dca409743d37055509/dist/RecycleKing-0.1.7.5.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Momikk/RecycleKing/e386f5676462049bc19d58dca409743d37055509/dist/RecycleKing-0.1.7.5.zip",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Momikk/RecycleKing/074a829d17b7e7c204dc21189a69cd949d4945e1/dist/RecycleKing-0.1.8.0.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Momikk/RecycleKing/074a829d17b7e7c204dc21189a69cd949d4945e1/dist/RecycleKing-0.1.8.0.zip",
     "IsHide": false,
     "Author": "Momikk",
     "Name": "回收之王 RecycleKing",
     "InternalName": "RecycleKing",
-    "AssemblyVersion": "0.1.7.5",
+    "AssemblyVersion": "0.1.8.0",
     "Description": "使用原生 UI 管理回收清单，支持批量出售、当前标签自动分解，以及未登记套装装备一键出库。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Momikk/RecycleKing",
@@ -25,7 +25,7 @@
     "LoadPriority": 0,
     "IconUrl": "https://raw.githubusercontent.com/Momikk/RecycleKing/main/images/icon.png",
     "Punchline": "管理回收清单，在出售界面批量出售背包废品。",
-    "Changelog": "版本 0.1.7.5\n·冷启动时等待 Daily Routines 加载并注册 /pdr，最多等 60 秒，超时后独立初始化。\nEnglish\n·On cold start, wait up to 60 seconds for Daily Routines to load and register /pdr, then initialize independently on timeout.",
+    "Changelog": "版本 0.1.8.0\n· 改善回收清单关闭、重开及开窗重载时的窗口处理。\nEnglish\n· Improve recycling-list handling when closing, reopening, or reloading the plugin with the window open.",
     "AcceptsFeedback": true
   }
 ]
