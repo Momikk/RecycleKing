@@ -1166,6 +1166,8 @@ Console.WriteLine($"Passed {checks} total checks including cancellable cold-star
 var repositoryRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
 checks += await StartupThreadBoundaryTests.RunAsync(repositoryRoot);
 Console.WriteLine($"Passed {checks} total checks including concurrent startup and native thread boundaries.");
+checks += await ToolkitMigrationTests.RunAsync(repositoryRoot);
+Console.WriteLine($"Passed {checks} total checks including Toolkit 3.0.46 migration and native window ownership boundaries.");
 
 sealed class FakeOverlay
 {

@@ -16,6 +16,7 @@ internal static class StartupThreadBoundaryTests
         }
 
         var toolkitSource = await File.ReadAllTextAsync(Path.Combine(repositoryRoot, "vendor", "KamiToolKit", "KamiToolKitLibrary.cs")).ConfigureAwait(false);
+        var servicesSource = await File.ReadAllTextAsync(Path.Combine(repositoryRoot, "vendor", "KamiToolKit", "Internal", "Classes", "DalamudServices.cs")).ConfigureAwait(false);
         var pluginSource = await File.ReadAllTextAsync(Path.Combine(repositoryRoot, "RecycleKing", "Plugin.cs")).ConfigureAwait(false);
         var toolkit = MethodBody(toolkitSource, "InitializeAsync");
         var config = MethodBody(toolkitSource, "LoadAddonConfigFileAsync");
@@ -27,11 +28,12 @@ internal static class StartupThreadBoundaryTests
         var toolkitTick = TickBody(toolkit);
         var pluginTick = TickBody(native);
 
-        Check(Regex.IsMatch(toolkit, @"await\s+PluginInterface\s*\.\s*CreateAsync\s*<\s*Services\s*>\s*\(\s*\)\s*\.\s*ConfigureAwait\s*\(\s*false\s*\)"),
-            "toolkit startup must resolve services through the awaited asynchronous IoC entry point without a captured continuation");
+        Check(Regex.IsMatch(MaskTrivia(servicesSource), @"PluginInterface\s*\.\s*GetService\s*\(\s*typeof\s*\(\s*T\s*\)\s*\)")
+            && !Regex.IsMatch(toolkit, @"\.\s*CreateAsync\s*<\s*Services\s*>"),
+            "Toolkit 3.0.46 must use public on-demand service lookup instead of the removed legacy service-container injection");
         Check(!Regex.IsMatch(toolkit, @"\.\s*Create\s*<\s*Services\s*>"),
-            "the synchronous service-resolution entry point must not reappear in cold startup");
-        Check(NoSynchronousWait(toolkit + config + loader + boot + native),
+            "the synchronous legacy service-container injection must not reappear in cold startup");
+        Check(NoSynchronousWait(toolkit + config + loader + boot + native + MaskTrivia(servicesSource)),
             "startup entry points must contain no Task.Result, Wait, Sleep, or GetAwaiter().GetResult blocking bridge");
         Check(Regex.Matches(toolkit, @"\.\s*RunOnTick\s*\(").Count == 1
             && !Regex.IsMatch(toolkit, @"\.\s*Run\s*\("),
@@ -68,6 +70,13 @@ internal static class StartupThreadBoundaryTests
         var awaitStartup = Regex.Match(dispose, @"await\s+pendingStartup\s*\.\s*ConfigureAwait\s*\(\s*false\s*\)");
         Check(cancelStartup.Success && awaitStartup.Success && cancelStartup.Index < awaitStartup.Index,
             "plugin unload must cancel its owned startup source before asynchronously waiting for startup cleanup");
+        Check(Regex.IsMatch(toolkitTick, @"lock\s*\(\s*registrationLock\s*\)")
+            && Regex.IsMatch(toolkit, @"cancellationToken\s*:\s*cancellationToken")
+            && Regex.IsMatch(callbacks, @"cancellationToken\s*\.\s*ThrowIfCancellationRequested\s*\(\s*\)[\s\S]*NativeAddon\s*\.\s*InitializeCloseCallback\s*\(\s*\)"),
+            "Toolkit native registration keeps its lifecycle lock and rechecks cancellation on the scheduled framework callback");
+        Check(Regex.IsMatch(native, @"KamiToolKitLibrary\s*\.\s*InitializeAsync\s*\(\s*PluginInterface\s*,\s*cancellationToken\s*:\s*cancellationToken\s*,\s*registrationLock\s*:\s*nativeLifecycle\s*\)")
+            && Regex.IsMatch(dispose, @"lock\s*\(\s*nativeLifecycle\s*\)"),
+            "Toolkit registration and plugin unload must share the same native lifecycle lock and cancellation token");
 
         // Three independent cold starts share a framework scheduler, but their
         // service resolution and file I/O have separate controlled completion gates.
@@ -131,10 +140,10 @@ internal static class StartupThreadBoundaryTests
     private static bool NoSynchronousWait(string code) => !Regex.IsMatch(code,
         @"\.\s*(?:Result\b|Wait\s*\(|GetResult\s*\()|\bThread\s*\.\s*Sleep\s*\(");
 
-    private static string MethodBody(string source, string name, bool localFunction = false)
+    internal static string MethodBody(string source, string name, bool localFunction = false)
     {
         var code = MaskTrivia(source);
-        var declaration = localFunction ? @"\bvoid\s+" : @"\b(?:public|private|internal|protected)\s+(?:(?:static|async|override)\s+)*[\w<>?,.]+\s+";
+        var declaration = localFunction ? @"\bvoid\s+" : @"\b(?:public|private|internal|protected)\s+(?:(?:static|async|override|virtual|unsafe|sealed)\s+)*[\w<>?,.*]+\s+";
         var match = Regex.Match(code, declaration + Regex.Escape(name) + @"\s*\(");
         if (!match.Success) throw new InvalidOperationException($"Startup boundary method '{name}' was not found.");
         return BraceBody(code, code.IndexOf('{', match.Index + match.Length));
@@ -147,7 +156,7 @@ internal static class StartupThreadBoundaryTests
         return BraceBody(code, code.IndexOf('{', match.Index));
     }
 
-    private static string BraceBody(string code, int open)
+    internal static string BraceBody(string code, int open)
     {
         if (open < 0) throw new InvalidOperationException("Startup boundary body was not found.");
         var depth = 0;
@@ -159,7 +168,7 @@ internal static class StartupThreadBoundaryTests
         throw new InvalidOperationException("Startup boundary body has unmatched braces.");
     }
 
-    private static string MaskTrivia(string source) => Regex.Replace(source,
+    internal static string MaskTrivia(string source) => Regex.Replace(source,
         "//[^\\r\\n]*|/\\*[\\s\\S]*?\\*/|@\"(?:\"\"|[^\"])*\"|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'",
         match => new string(match.Value.Select(character => character is '\r' or '\n' ? character : ' ').ToArray()));
 
