@@ -524,7 +524,7 @@ internal sealed unsafe class MarketRefresh : IDisposable
         queue = [];
         Status = $"{reason} 已更新 {updated} 项" + (skipped > 0 ? $"，跳过 {skipped} 项" : "");
         trace.Info("结束", $"{Status} world={world}");
-        Plugin.Chat.Print($"[回收之王] {Status}");
+        Plugin.Echo(Status);
     }
 
     public void Dispose()

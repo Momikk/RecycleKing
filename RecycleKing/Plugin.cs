@@ -1,5 +1,6 @@
 using Dalamud.Game.Command;
 using Dalamud.Game.Gui.ContextMenu;
+using Dalamud.Game.Text;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -49,6 +50,11 @@ public sealed class Plugin : IAsyncDalamudPlugin
     private RecycleKingIpc? ipc;
     internal bool IsDisposing => disposing;
     private static readonly string[] CommandNames = ["/recycleking", "/rking"];
+
+    internal static void Echo(string message)
+    {
+        Chat.Print(new XivChatEntry { Type = XivChatType.Echo, Message = $"[回收之王] {message}" });
+    }
 
     public Plugin()
     {

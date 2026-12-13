@@ -487,7 +487,7 @@ internal sealed unsafe class BatchSale : IDisposable
     {
         Status = text;
         trace.Info("提示", text);
-        Plugin.Chat.Print($"[回收之王] {text}");
+        Plugin.Echo(text);
     }
 
     private void Stop(string reason)

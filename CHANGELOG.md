@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.1.8.1 — 2026-12-13
+
+· 出售、分解、垃圾出库和行情更新提示统一发送到 Echo 频道。
+
+### English
+
+· Send sale, desynthesis, Armoury Chest transfer and market update messages to the Echo channel.
+
 ## 0.1.8.0 — 2026-12-10
 
 · 改善回收清单关闭、重开及开窗重载时的窗口处理。

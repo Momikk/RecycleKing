@@ -458,7 +458,7 @@ internal sealed unsafe class BatchDesynthesis : IDisposable
     {
         Status = message;
         trace.Info("提示", message);
-        Plugin.Chat.Print($"[回收之王] {message}");
+        Plugin.Echo(message);
     }
 
     private void Stop(string reason, bool normal = false)
